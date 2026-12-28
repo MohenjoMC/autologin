@@ -7,6 +7,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.monhenjo.autologin.client.AutoLoginRuntime;
 import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.Configs;
+import com.monhenjo.autologin.client.gui.LoginEditScreen;
 import com.monhenjo.autologin.core.Account;
 import com.monhenjo.autologin.core.ServerKey;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -33,14 +34,21 @@ public final class AutoLoginCommand {
 	private static LiteralArgumentBuilder<FabricClientCommandSource> tree(AutoLoginRuntime runtime) {
 		return LiteralArgumentBuilder.<FabricClientCommandSource>literal("autologin")
 			.executes(context -> {
-				runtime.openConfig();
+				runtime.openLogins();
 				return 1;
 			})
 			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("config")
 				.executes(context -> {
-					runtime.openConfig();
+					runtime.openSettings();
 					return 1;
 				}))
+			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("edit")
+				.then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument(
+						"label", StringArgumentType.greedyString())
+					.executes(context -> {
+						edit(runtime, StringArgumentType.getString(context, "label"));
+						return 1;
+					})))
 			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("use")
 				.then(RequiredArgumentBuilder.<FabricClientCommandSource, Integer>argument(
 						"index", IntegerArgumentType.integer(1))
@@ -90,16 +98,31 @@ public final class AutoLoginCommand {
 
 		if (accounts.isEmpty()) {
 			ClientCompat.chat(Component.translatable("autologin.chat.list.empty").withStyle(ChatFormatting.GRAY));
-			return;
+		} else {
+			ClientCompat.chat(Component.translatable("autologin.chat.list.header", String.valueOf(accounts.size()))
+				.withStyle(ChatFormatting.GOLD));
+
+			for (Account account : accounts) {
+				ClientCompat.chat(Component.literal(" - " + account.displayName() + " @ "
+					+ ServerKey.display(account.serverKey())).withStyle(ChatFormatting.GRAY));
+			}
 		}
 
-		ClientCompat.chat(Component.translatable("autologin.chat.list.header", String.valueOf(accounts.size()))
-			.withStyle(ChatFormatting.GOLD));
+		runtime.store().problem().ifPresent(problem -> ClientCompat.chat(
+			Component.translatable("autologin.chat.list.problem", problem).withStyle(ChatFormatting.RED)));
+	}
 
-		for (Account account : accounts) {
-			ClientCompat.chat(Component.literal(" - " + account.displayName() + " @ "
-				+ ServerKey.display(account.serverKey())).withStyle(ChatFormatting.GRAY));
+	private static void edit(AutoLoginRuntime runtime, String label) {
+		String wanted = label.trim();
+		for (Account account : runtime.store().all()) {
+			if (account.label().equalsIgnoreCase(wanted) || account.id().equals(wanted)) {
+				ClientCompat.openScreen(new LoginEditScreen(null, runtime, account));
+				return;
+			}
 		}
+
+		ClientCompat.chat(Component.translatable("autologin.chat.edit.not-found", wanted)
+			.withStyle(ChatFormatting.RED));
 	}
 
 	private static void remove(AutoLoginRuntime runtime, String label) {
@@ -107,8 +130,13 @@ public final class AutoLoginCommand {
 
 		for (Account account : runtime.store().all()) {
 			if (account.label().equalsIgnoreCase(wanted) || account.id().equals(wanted)) {
-				runtime.store().remove(account.id());
-				ClientCompat.chat(Component.translatable("autologin.chat.removed", account.displayName()));
+				runtime.removeAccount(account.id());
+				if (runtime.store().problem().isPresent()) {
+					ClientCompat.chat(Component.translatable("autologin.chat.removed.unsaved",
+						account.displayName(), runtime.store().problem().get()).withStyle(ChatFormatting.RED));
+				} else {
+					ClientCompat.chat(Component.translatable("autologin.chat.removed", account.displayName()));
+				}
 				return;
 			}
 		}

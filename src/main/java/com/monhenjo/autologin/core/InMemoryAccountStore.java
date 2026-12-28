@@ -50,21 +50,42 @@ public final class InMemoryAccountStore implements AccountStore {
 			throw new IllegalArgumentException("password cannot be sent as a chat command");
 		}
 
-		Account account = Account.create(label, password, serverKey);
+		String clean = Account.normalizeLabel(label);
+		if (findByLabel(clean).isPresent()) {
+			throw new IllegalArgumentException("a login with that label already exists");
+		}
+
+		Account account = Account.create(clean, password, serverKey);
 		accounts.add(account);
 		return account;
 	}
 
 	@Override
 	public void update(Account account) {
+		if (account == null) {
+			throw new IllegalArgumentException("no account to update");
+		}
+
+		String clean = Account.normalizeLabel(account.label());
+		if (!LoginVerbs.isValidPassword(account.password())) {
+			throw new IllegalArgumentException("password cannot be sent as a chat command");
+		}
+
+		Account updated = account.withDetails(clean, account.password(), account.serverKey());
+		Optional<Account> collision = findByLabel(clean)
+			.filter(existing -> !existing.id().equals(updated.id()));
+		if (collision.isPresent()) {
+			throw new IllegalArgumentException("a login with that label already exists");
+		}
+
 		for (int i = 0; i < accounts.size(); i++) {
-			if (accounts.get(i).id().equals(account.id())) {
-				accounts.set(i, account);
+			if (accounts.get(i).id().equals(updated.id())) {
+				accounts.set(i, updated);
 				return;
 			}
 		}
 
-		accounts.add(account);
+		accounts.add(updated);
 	}
 
 	@Override
