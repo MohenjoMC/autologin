@@ -34,7 +34,8 @@ public class DeleteLoginScreen extends Screen {
 		int left = (this.width - WIDTH) / 2;
 		int y = this.height / 2 - 36;
 
-		addRenderableWidget(new StringWidget(0, y, this.width, 12, this.title, this.font));
+		int titleWidth = this.font.width(this.title);
+		addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, y, titleWidth, 12, this.title, this.font));
 		y += 24;
 
 		addRenderableWidget(new StringWidget(left, y, WIDTH, 12,

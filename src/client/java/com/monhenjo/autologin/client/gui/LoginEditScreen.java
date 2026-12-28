@@ -48,7 +48,8 @@ public class LoginEditScreen extends Screen {
 		int left = (this.width - FIELD_WIDTH) / 2;
 		int y = Math.max(14, this.height / 2 - 104);
 
-		addRenderableWidget(new StringWidget(0, y, this.width, 12, this.title, this.font));
+		int titleWidth = this.font.width(this.title);
+		addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, y, titleWidth, 12, this.title, this.font));
 		y += GAP;
 
 		addRenderableWidget(new StringWidget(left, y, FIELD_WIDTH, 12,
