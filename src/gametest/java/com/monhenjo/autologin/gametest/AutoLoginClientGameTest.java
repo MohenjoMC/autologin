@@ -26,10 +26,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 public class AutoLoginClientGameTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		context.getInput().resizeWindow(480, 270);
 		context.runOnClient(client -> {
 			client.options.framerateLimit().set(20);
 			client.options.renderDistance().set(4);
-			client.options.simulationDistance().set(4);
+			client.options.simulationDistance().set(5);
 		});
 		context.waitTicks(2);
 
@@ -65,8 +66,12 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("autologin-auto");
 
 			// 2. manual picker: the same prompt must not send anything by itself
-			context.waitTicks(420); // past the 15s resend grace
-			context.runOnClient(client -> Configs.get().autoLogin = false);
+			context.runOnClient(client -> {
+				// The server already confirmed the previous login, so start a fresh session
+				// state as if the player had just rejoined and been prompted again.
+				AutoLoginClient.runtime().onJoin("");
+				Configs.get().autoLogin = false;
+			});
 
 			singleplayer.getServer().runCommand("say Please login with the command: /login <password>");
 			context.waitTicks(25);
@@ -82,7 +87,6 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			check(TestLoginCommand.logins() == afterAuto + 1, "clicking the option should send the password");
 
 			// 3. the label typed after /login (what the suggestion list offers)
-			context.waitTicks(420);
 			context.runOnClient(client -> AutoLoginClient.runtime().loginWithAlias("login", "main"));
 			context.waitTicks(20);
 			check(TestLoginCommand.logins() == afterAuto + 2, "/login <label> should send the saved password");
@@ -92,9 +96,9 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 
 			// 4. a registration typed by hand is saved once the server confirms it
 			context.runOnClient(client -> {
-				AutoLoginClient.runtime().store().all()
-					.forEach(account -> AutoLoginClient.runtime().store().remove(account.id()));
-				AutoLoginClient.runtime().flow().onDisconnected();
+				AutoLoginRuntime runtime = AutoLoginClient.runtime();
+				runtime.store().all().forEach(account -> runtime.store().remove(account.id()));
+				runtime.onJoin("");
 				Configs.get().autoLogin = false;
 			});
 

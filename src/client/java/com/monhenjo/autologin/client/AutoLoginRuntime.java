@@ -110,6 +110,8 @@ public final class AutoLoginRuntime {
 		LoginPrompt prompt = found.get();
 
 		if (prompt.kind() == LoginKind.AUTHENTICATED) {
+			offered = List.of();
+
 			if (flow.awaitingCredentials()) {
 				boolean wasRegistering = flow.activePrompt()
 					.map(active -> active.kind() == LoginKind.REGISTER)

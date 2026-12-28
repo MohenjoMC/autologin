@@ -40,6 +40,7 @@ public class AutoLoginConfig implements ConfigData {
 	@ConfigEntry.Gui.Tooltip
 	public boolean debug = false;
 
+	@ConfigEntry.Category("general")
 	@ConfigEntry.Gui.Excluded
 	public List<LoginEntry> logins = new ArrayList<>();
 
@@ -51,6 +52,7 @@ public class AutoLoginConfig implements ConfigData {
 	 * Rows from builds that packed a login into {@code label|server|password}. Kept so old config
 	 * files still load; emptied by {@link #validatePostLoad()} once migrated into {@link #logins}.
 	 */
+	@ConfigEntry.Category("general")
 	@ConfigEntry.Gui.Excluded
 	public List<String> accounts = new ArrayList<>();
 
