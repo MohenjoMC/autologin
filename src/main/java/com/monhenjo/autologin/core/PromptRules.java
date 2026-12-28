@@ -43,7 +43,7 @@ public final class PromptRules {
 		rules.add(PromptRule.of("login.please", LoginKind.LOGIN,
 			"\\bplease,?\\s+(?:log\\s?in|login|authenticate)\\b", "login"));
 		rules.add(PromptRule.of("login.not-logged-in", LoginKind.LOGIN,
-			"\\b(?:you\\s+are|you're)\\s+not\\s+(?:logged|authenticated)\\b", "login"));
+			"\\b(?:you\\s+are|you're)\\s+(?:currently\\s+|still\\s+)?not\\s+(?:logged|authenticated)\\b", "login"));
 		rules.add(PromptRule.of("login.type", LoginKind.LOGIN,
 			"\\btype\\s+/(?:login|log|l|auth)\\b", "login"));
 		rules.add(PromptRule.of("login.enter-password", LoginKind.LOGIN,
@@ -72,6 +72,17 @@ public final class PromptRules {
 		// Registering is authenticating: AuthMe answers "/register" with "Successfully registered!".
 		rules.add(PromptRule.of("auth.registered", LoginKind.AUTHENTICATED,
 			"\\b(?:successfully|now)\\s+registered\\b", "register"));
+		// LibreLogin prints a bare "Registered!" (with or without a plugin prefix).
+		rules.add(PromptRule.of("auth.registered-standalone", LoginKind.AUTHENTICATED,
+			"^\\s*(?:\\[[^\\]]*\\]\\s*)*registered\\s*[!.]*\\s*$", "register"));
+		// AuthMe says "Successful login!"; LibreLogin says "Logged in!" and
+		// "You have been logged in automatically!".
+		rules.add(PromptRule.of("auth.successful-login", LoginKind.AUTHENTICATED,
+			"^\\s*(?:\\[[^\\]]*\\]\\s*)*successful\\s+login\\b", "login"));
+		rules.add(PromptRule.of("auth.logged-in", LoginKind.AUTHENTICATED,
+			"^\\s*(?:\\[[^\\]]*\\]\\s*)*logged\\s+in\\s*[!.]*\\s*$", "login"));
+		rules.add(PromptRule.of("auth.have-been-logged-in", LoginKind.AUTHENTICATED,
+			"\\byou\\s+have\\s+been\\s+(?:successfully\\s+|automatically\\s+)?logged\\s+in\\b", "login"));
 		rules.add(PromptRule.of("auth.welcome-back", LoginKind.AUTHENTICATED,
 			"\\bwelcome\\s+back\\b", "login"));
 		return List.copyOf(rules);

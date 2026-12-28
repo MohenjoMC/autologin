@@ -149,7 +149,130 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			context.runOnClient(client -> AutoLoginClient.runtime().removeAccount(savedAccount.id()));
 			int remaining = context.computeOnClient(client -> AutoLoginClient.runtime().store().all().size());
 			check(remaining == 0, "deleting the account should leave the store empty, got " + remaining);
+
+			// 6. registration auto-save across real plugin message formats and server addresses
+			context.runOnClient(client -> {
+				AutoLoginRuntime runtime = AutoLoginClient.runtime();
+				runtime.store().all().forEach(account -> runtime.store().remove(account.id()));
+				AutoLoginConfig config = Configs.get();
+				config.enabled = true;
+				config.autoLogin = false;
+				config.chatList = true;
+				config.detectInSingleplayer = true;
+				runtime.onJoin("MC.Example.com:25565");
+			});
+
+			// AuthMe: "Successfully registered!" and a two-argument register command.
+			simulateRegistration(context, "MC.Example.com:25565",
+				"Please, register to the server with the command: /register <password> <ConfirmPassword>",
+				"/register authmepass authmepass",
+				"Successfully registered!");
+			check(autoSaveCount(context) == 1, "AuthMe registration should be auto-saved");
+			check(savedOn(context, "mc.example.com", "authmepass"),
+				"AuthMe password should be saved under the normalised server key");
+
+			// LibreLogin: "Registered!" on a non-default port.
+			simulateRegistration(context, "play.example.net:25566",
+				"Please register using: /register <password> <password>",
+				"/register sharedpass sharedpass",
+				"Registered!");
+			check(autoSaveCount(context) == 2, "LibreLogin registration should be auto-saved");
+			check(savedOn(context, "play.example.net:25566", "sharedpass"),
+				"LibreLogin password should be saved for the non-default port");
+
+			// LoginSecurity: one-argument register and a sentence-style success message, IPv6.
+			simulateRegistration(context, "[::1]:25565",
+				"Please register using /register <password>",
+				"/register lspass",
+				"Successfully registered, you are now logged in.");
+			check(autoSaveCount(context) == 3, "LoginSecurity registration should be auto-saved");
+			check(savedOn(context, "[::1]", "lspass"),
+				"LoginSecurity password should be saved under the IPv6 key");
+
+			// OpeNLogin/nLogin: same host and password as LibreLogin, but the default port is a
+			// different server and must get its own entry with a unique label.
+			simulateRegistration(context, "play.example.net:25565",
+				"Use the command /register <password> <password>",
+				"/register sharedpass sharedpass",
+				"You have successfully registered.");
+			check(autoSaveCount(context) == 4, "OpeNLogin registration should be auto-saved");
+			check(savedOn(context, "play.example.net", "sharedpass"),
+				"default-port server should have its own saved login");
+			check(context.computeOnClient(client ->
+					AutoLoginClient.runtime().store().all().stream().map(Account::label).distinct().count()) == 4,
+				"auto-saved labels must be unique across servers");
+			check(context.computeOnClient(client ->
+					AutoLoginClient.runtime().store().forServer("play.example.net:25566").size()) == 1,
+				"the non-default port must not see the default-port account");
+
+			// A failed registration, a mismatched confirmation, and a duplicate password on the
+			// same server must not add anything.
+			simulateRegistration(context, "fail.example.com",
+				"Please register with the command: /register <password> <password>",
+				"/register failpass failpass",
+				"Registration failed! Password too short.");
+			simulateRegistration(context, "typo.example.com",
+				"Please register with the command: /register <password> <password>",
+				"/register onepass twopass",
+				"Registered!");
+			simulateRegistration(context, "mc.example.com",
+				"Please register with the command: /register <password> <password>",
+				"/register authmepass authmepass",
+				"Successfully registered!");
+			check(autoSaveCount(context) == 4,
+				"failed, mistyped or duplicate registrations must not be saved");
+
+			// A pending registration must not leak across a server change.
+			context.runOnClient(client -> {
+				AutoLoginRuntime runtime = AutoLoginClient.runtime();
+				runtime.onJoin("stale.example.com");
+				runtime.onServerText("Please register with the command: /register <password> <password>");
+				runtime.onOutgoingCommand("/register stalepass stalepass");
+			});
+			simulateRegistration(context, "fresh.example.com",
+				"Please register with the command: /register <password> <password>",
+				"/register freshpass freshpass",
+				"Registered!");
+			check(autoSaveCount(context) == 5, "the fresh server's registration should be saved");
+			check(savedOn(context, "fresh.example.com", "freshpass"),
+				"the fresh server must get its own password, not the stale one");
+			check(context.computeOnClient(client ->
+					AutoLoginClient.runtime().store().forServer("stale.example.com").size()) == 0,
+				"the stale registration must not be saved");
+
+			// The auto-saved password is usable: rejoining AuthMe's server logs in automatically.
+			int beforeLogin = TestLoginCommand.logins();
+			context.runOnClient(client -> {
+				AutoLoginClient.runtime().onJoin("mc.example.com");
+				Configs.get().autoLogin = true;
+				AutoLoginClient.runtime().onServerText("Please login with the command: /login <password>");
+			});
+			context.waitTicks(25);
+			check(TestLoginCommand.logins() == beforeLogin + 1,
+				"the auto-saved password should be sent on the next login prompt");
+			check("authmepass".equals(TestLoginCommand.lastPassword()),
+				"the server should receive the auto-saved AuthMe password, got " + TestLoginCommand.lastPassword());
 		}
+	}
+
+	private static void simulateRegistration(ClientGameTestContext context, String server,
+			String prompt, String command, String success) {
+		context.runOnClient(client -> {
+			AutoLoginRuntime runtime = AutoLoginClient.runtime();
+			runtime.onJoin(server);
+			runtime.onServerText(prompt);
+			runtime.onOutgoingCommand(command);
+			runtime.onServerText(success);
+		});
+	}
+
+	private static int autoSaveCount(ClientGameTestContext context) {
+		return context.computeOnClient(client -> AutoLoginClient.runtime().store().all().size());
+	}
+
+	private static boolean savedOn(ClientGameTestContext context, String server, String password) {
+		return context.computeOnClient(client -> AutoLoginClient.runtime().store().forServer(server).stream()
+			.anyMatch(account -> password.equals(account.password())));
 	}
 
 	private static void check(boolean condition, String message) {

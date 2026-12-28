@@ -21,6 +21,27 @@ class RegisterCaptureTest {
 	void acceptsTheAliasAndASingleArgument() {
 		assertTrue(capture.onCommand("mc.example.com", "/reg hunter2", 1_000L));
 		assertTrue(capture.onCommand("mc.example.com", "register hunter2 hunter2", 1_000L));
+		assertTrue(capture.onCommand("mc.example.com", "/signup hunter2 hunter2", 1_000L));
+		assertTrue(capture.onCommand("mc.example.com", "/sign_up hunter2 hunter2", 1_000L));
+	}
+
+	@Test
+	void normalisesTheServerKeyOfTheCapture() {
+		assertTrue(capture.onCommand("MC.Example.com:25565", "/register hunter2 hunter2", 1_000L));
+		assertEquals("mc.example.com", capture.consumeIfRecent(2_000L).orElseThrow().serverKey());
+	}
+
+	@Test
+	void differentServersKeepDifferentCaptures() {
+		capture.onCommand("play.example.net:25566", "/register alpha alpha", 1_000L);
+		RegisterCapture.Captured first = capture.consumeIfRecent(2_000L).orElseThrow();
+		assertEquals("play.example.net:25566", first.serverKey());
+		assertEquals("alpha", first.password());
+
+		capture.onCommand("play.example.net:25565", "/register beta beta", 3_000L);
+		RegisterCapture.Captured second = capture.consumeIfRecent(4_000L).orElseThrow();
+		assertEquals("play.example.net", second.serverKey());
+		assertEquals("beta", second.password());
 	}
 
 	@Test
