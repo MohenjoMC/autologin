@@ -6,10 +6,20 @@ import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
 import com.monhenjo.autologin.client.config.Configs;
 import com.monhenjo.autologin.client.gui.LoginEditScreen;
+import com.monhenjo.autologin.client.gui.SavedLoginsScreen;
 import com.monhenjo.autologin.core.Account;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * The whole loop in a real client with a real integrated server, for both behaviours:
@@ -132,13 +142,73 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			check("renamed".equals(edited.label()), "editing must change the label");
 			check("newpass".equals(edited.password()), "editing must change the password");
 
-			// 5. saved logins manager and edit screen render with the new account
+			// 5. saved logins manager: searchable, scrollable, recent-first
+			seedUiAccounts(context);
 			context.runOnClient(client -> AutoLoginClient.runtime().openLogins());
 			context.waitTicks(15);
 			context.takeScreenshot("autologin-logins");
 
+			SavedLoginsScreen savedScreen = context.computeOnClient(client -> {
+				Screen screen = ClientCompat.currentScreen();
+				check(screen instanceof SavedLoginsScreen, "the saved logins screen should be open, got " + screen);
+				return (SavedLoginsScreen) screen;
+			});
+
+			check(editButtonCount(context) >= 2, "the list should show action buttons for visible rows");
+			check("recent".equals(openTopEditAndReadLabel(context)),
+				"the first row should be the most recently used login");
+			returnToLogins(context, savedScreen);
+
+			check("recent".equals(openTopRowAndReadLabel(context)),
+				"clicking the row itself should open the same edit screen");
+			returnToLogins(context, savedScreen);
+
+			EditBox search = context.computeOnClient(client -> {
+				Screen screen = ClientCompat.currentScreen();
+				check(screen instanceof SavedLoginsScreen, "the saved logins screen should be open again");
+				return findEditBox(screen);
+			});
+			clickAt(context, search.getX() + search.getWidth() / 2.0, search.getY() + search.getHeight() / 2.0);
+			context.getInput().typeChars("play");
+			context.waitTicks(3);
+			check("play".equals(currentSearchValue(context, savedScreen)), "typing should fill the search box");
+			check(editButtonCount(context) == 1,
+				"search should show only the matching login, got " + editButtonCount(context) + " edit button(s)");
+			context.takeScreenshot("autologin-search");
+			check("unused-newest".equals(openTopEditAndReadLabel(context)),
+				"searching by server should show the matching login");
+			returnToLogins(context, savedScreen);
+
+			setSearchValue(context, savedScreen, "no-such-login");
+			context.waitTicks(2);
+			check(editButtonCount(context) == 0, "a search with no matches should show no rows");
+
+			Button clear = findButton(context, savedScreen, "autologin.button.clear");
+			clickAt(context, clear.getX() + clear.getWidth() / 2.0, clear.getY() + clear.getHeight() / 2.0);
+			context.waitTicks(3);
+			check(currentSearchValue(context, savedScreen).isEmpty(), "Clear should empty the search box");
+			check(editButtonCount(context) >= 2, "clearing search should bring the rows back");
+
+			context.getInput().setCursorPos(savedScreen.width / 2.0, savedScreen.height * 0.55);
+			context.waitTicks(2);
+			context.getInput().scroll(0, -1);
+			context.waitTicks(3);
+			check("second".equals(openTopEditAndReadLabel(context)),
+				"scrolling down should bring the second login into the top row");
+			returnToLogins(context, savedScreen);
+
+			context.getInput().setCursorPos(savedScreen.width / 2.0, savedScreen.height * 0.55);
+			context.waitTicks(2);
+			context.getInput().scroll(0, 1);
+			context.waitTicks(3);
+			check("recent".equals(openTopEditAndReadLabel(context)),
+				"scrolling back up should restore the most recent login to the top");
+			returnToLogins(context, savedScreen);
+
+			Account recentAccount = context.computeOnClient(client ->
+				AutoLoginClient.runtime().store().findByLabel("recent").orElseThrow());
 			context.runOnClient(client -> ClientCompat.openScreen(
-				new LoginEditScreen(null, AutoLoginClient.runtime(), edited)));
+				new LoginEditScreen(null, AutoLoginClient.runtime(), recentAccount)));
 			context.waitTicks(15);
 			context.takeScreenshot("autologin-edit");
 
@@ -146,7 +216,10 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			context.waitTicks(15);
 			context.takeScreenshot("autologin-config");
 
-			context.runOnClient(client -> AutoLoginClient.runtime().removeAccount(savedAccount.id()));
+			context.runOnClient(client -> {
+				AutoLoginRuntime runtime = AutoLoginClient.runtime();
+				runtime.store().all().forEach(account -> runtime.store().remove(account.id()));
+			});
 			int remaining = context.computeOnClient(client -> AutoLoginClient.runtime().store().all().size());
 			check(remaining == 0, "deleting the account should leave the store empty, got " + remaining);
 
@@ -253,6 +326,126 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			check("authmepass".equals(TestLoginCommand.lastPassword()),
 				"the server should receive the auto-saved AuthMe password, got " + TestLoginCommand.lastPassword());
 		}
+	}
+
+	private static void seedUiAccounts(ClientGameTestContext context) {
+		context.runOnClient(client -> {
+			AutoLoginRuntime runtime = AutoLoginClient.runtime();
+			runtime.store().all().forEach(account -> runtime.store().remove(account.id()));
+
+			runtime.store().update(new Account("used-old", "recent", "one", "mc.example.com", 1_000L, 9_000L, 3));
+			runtime.store().update(new Account("used-second", "second", "two", "mc.example.com", 2_000L, 8_000L, 2));
+			runtime.store().update(new Account("used-third", "third", "three", "mc.example.com", 3_000L, 7_000L, 1));
+			runtime.store().update(new Account("unused-newest", "unused-newest", "four", "play.example.net", 10_000L, 0L, 0));
+			runtime.store().update(new Account("unused-5", "unused-5", "five", "mc.example.com", 5_000L, 0L, 0));
+			runtime.store().update(new Account("unused-4", "unused-4", "six", "mc.example.com", 4_000L, 0L, 0));
+			runtime.store().update(new Account("unused-3", "unused-3", "seven", "mc.example.com", 3_000L, 0L, 0));
+			runtime.store().update(new Account("unused-2", "unused-2", "eight", "mc.example.com", 2_000L, 0L, 0));
+			runtime.store().update(new Account("unused-1", "unused-1", "nine", "mc.example.com", 1_000L, 0L, 0));
+		});
+	}
+
+	private static void clickAt(ClientGameTestContext context, double x, double y) {
+		context.getInput().setCursorPos(x, y);
+		context.waitTicks(1);
+		context.getInput().pressMouse(ClientCompat.PRIMARY_MOUSE_BUTTON);
+		context.getInput().releaseMouse(ClientCompat.PRIMARY_MOUSE_BUTTON);
+	}
+
+	private static EditBox findEditBox(Screen screen) {
+		for (GuiEventListener child : screen.children()) {
+			if (child instanceof EditBox box) {
+				return box;
+			}
+		}
+
+		throw new AssertionError("the screen has no search field");
+	}
+
+	private static Button findButton(ClientGameTestContext context, SavedLoginsScreen screen, String key) {
+		return context.computeOnClient(client -> {
+			String label = Component.translatable(key).getString();
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof Button button && button.visible && button.active
+					&& button.getMessage().getString().equals(label)) {
+					return button;
+				}
+			}
+
+			throw new AssertionError("no active button labelled " + label);
+		});
+	}
+
+	private static int editButtonCount(ClientGameTestContext context) {
+		return context.computeOnClient(client -> {
+			Screen screen = ClientCompat.currentScreen();
+			String label = Component.translatable("autologin.button.edit").getString();
+			int count = 0;
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof Button button && button.visible && button.active
+					&& button.getMessage().getString().equals(label)) {
+					count++;
+				}
+			}
+			return count;
+		});
+	}
+
+	private static String currentSearchValue(ClientGameTestContext context, SavedLoginsScreen screen) {
+		return context.computeOnClient(client -> findEditBox(screen).getValue());
+	}
+
+	private static void setSearchValue(ClientGameTestContext context, SavedLoginsScreen screen, String value) {
+		context.runOnClient(client -> findEditBox(screen).setValue(value));
+	}
+
+	private static String openTopEditAndReadLabel(ClientGameTestContext context) {
+		Button edit = topEditButton(context);
+		clickAt(context, edit.getX() + edit.getWidth() / 2.0, edit.getY() + edit.getHeight() / 2.0);
+		context.waitTicks(5);
+		return currentEditLabel(context);
+	}
+
+	private static String openTopRowAndReadLabel(ClientGameTestContext context) {
+		Button edit = topEditButton(context);
+		SavedLoginsScreen screen = context.computeOnClient(client -> {
+			Screen current = ClientCompat.currentScreen();
+			check(current instanceof SavedLoginsScreen, "the saved logins screen should be open, got " + current);
+			return (SavedLoginsScreen) current;
+		});
+		clickAt(context, screen.width * 0.25, edit.getY() + edit.getHeight() / 2.0);
+		context.waitTicks(5);
+		return currentEditLabel(context);
+	}
+
+	private static Button topEditButton(ClientGameTestContext context) {
+		return context.computeOnClient(client -> {
+			Screen screen = ClientCompat.currentScreen();
+			String label = Component.translatable("autologin.button.edit").getString();
+			List<Button> buttons = new ArrayList<>();
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof Button button && button.visible && button.active
+					&& button.getMessage().getString().equals(label)) {
+					buttons.add(button);
+				}
+			}
+			buttons.sort(Comparator.comparingInt(Button::getY).thenComparingInt(Button::getX));
+			check(!buttons.isEmpty(), "expected at least one Edit button");
+			return buttons.get(0);
+		});
+	}
+
+	private static String currentEditLabel(ClientGameTestContext context) {
+		return context.computeOnClient(client -> {
+			Screen screen = ClientCompat.currentScreen();
+			check(screen instanceof LoginEditScreen, "clicking Edit should open LoginEditScreen, got " + screen);
+			return findEditBox(screen).getValue();
+		});
+	}
+
+	private static void returnToLogins(ClientGameTestContext context, SavedLoginsScreen screen) {
+		context.runOnClient(client -> ClientCompat.openScreen(screen));
+		context.waitTicks(3);
 	}
 
 	private static void simulateRegistration(ClientGameTestContext context, String server,

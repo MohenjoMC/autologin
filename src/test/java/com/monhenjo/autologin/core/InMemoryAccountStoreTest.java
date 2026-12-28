@@ -61,4 +61,17 @@ class InMemoryAccountStoreTest {
 		assertTrue(store.findByLabel("missing").isEmpty());
 		assertTrue(store.findByLabel("").isEmpty());
 	}
+
+	@Test
+	void ordersByRecentUseThenNewestCreated() {
+		store.update(new Account("unused-old", "unused-old", "one", "*", 200L, 0L, 0));
+		store.update(new Account("used-newer", "used-newer", "two", "*", 500L, 800L, 1));
+		store.update(new Account("unused-new", "unused-new", "three", "*", 700L, 0L, 0));
+		store.update(new Account("used-old", "used-old", "four", "*", 100L, 900L, 2));
+
+		assertEquals(
+			java.util.List.of("used-old", "used-newer", "unused-new", "unused-old"),
+			store.all().stream().map(Account::label).toList()
+		);
+	}
 }

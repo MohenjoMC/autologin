@@ -111,6 +111,21 @@ class VaultAccountStoreTest {
 	}
 
 	@Test
+	void ordersByRecentUseThenNewestCreated() {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		store.update(new Account("unused-old", "unused-old", "one", "*", 200L, 0L, 0));
+		store.update(new Account("used-newer", "used-newer", "two", "*", 500L, 800L, 1));
+		store.update(new Account("unused-new", "unused-new", "three", "*", 700L, 0L, 0));
+		store.update(new Account("used-old", "used-old", "four", "*", 100L, 900L, 2));
+
+		VaultAccountStore reopened = VaultAccountStore.open(dir);
+		assertEquals(
+			List.of("used-old", "used-newer", "unused-new", "unused-old"),
+			reopened.all().stream().map(Account::label).toList()
+		);
+	}
+
+	@Test
 	void rejectsPasswordsThatCannotBeSent() {
 		VaultAccountStore store = VaultAccountStore.open(dir);
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,

@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -137,7 +136,7 @@ public final class VaultAccountStore implements AccountStore {
 	@Override
 	public synchronized List<Account> all() {
 		List<Account> copy = new ArrayList<>(accounts);
-		copy.sort(Comparator.comparingLong(Account::lastUsedAt).reversed());
+		copy.sort(Account.RECENT_FIRST);
 		return copy;
 	}
 
