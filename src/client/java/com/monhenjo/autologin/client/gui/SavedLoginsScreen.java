@@ -46,7 +46,8 @@ public class SavedLoginsScreen extends Screen {
 		int top = 14;
 		int right = left + WIDTH;
 
-		addRenderableWidget(new StringWidget(0, top, this.width, 12, this.title, this.font));
+		int titleWidth = this.font.width(this.title);
+		addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top, titleWidth, 12, this.title, this.font));
 		top += 22;
 
 		int y = top;
