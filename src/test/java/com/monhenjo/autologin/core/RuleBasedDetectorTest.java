@@ -59,6 +59,67 @@ class RuleBasedDetectorTest {
 	}
 
 	@Test
+	void authMeSuccessMessages() {
+		assertEquals(LoginKind.AUTHENTICATED, detect("Successful login!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("[AuthMe] Successful login!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("Successfully registered!").kind());
+	}
+
+	@Test
+	void libreLoginPromptsAndSuccessMessages() {
+		LoginPrompt register = detect("Please register using: /register <password> <password>");
+		assertEquals(LoginKind.REGISTER, register.kind());
+		assertEquals("register", register.verb());
+		assertEquals(2, register.passwordArguments());
+
+		LoginPrompt login = detect("Please login using: /login <password> [2fa_code]");
+		assertEquals(LoginKind.LOGIN, login.kind());
+		assertEquals("login", login.verb());
+
+		assertEquals(LoginKind.AUTHENTICATED, detect("Registered!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("[LibreLogin] Registered!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("Logged in!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("[LibreLogin] Logged in!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("You have been logged in automatically!").kind());
+	}
+
+	@Test
+	void loginSecurityPromptsAndSuccessMessages() {
+		assertEquals(LoginKind.LOGIN, detect("Please log in using /login <password>").kind());
+		assertEquals(LoginKind.LOGIN, detect("You are currently not logged in!").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("Successfully logged in.").kind());
+		assertEquals(LoginKind.AUTHENTICATED,
+			detect("Successfully registered, you are now logged in.").kind());
+	}
+
+	@Test
+	void openLoginPromptsAndSuccessMessages() {
+		assertEquals(LoginKind.REGISTER,
+			detect("Use the command /register <password> <password>").kind());
+		assertEquals(LoginKind.LOGIN, detect("Use the command /login <password>").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("You have successfully logged.").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("You have successfully registered.").kind());
+		assertEquals(LoginKind.AUTHENTICATED, detect("You are already logged in.").kind());
+	}
+
+	@Test
+	void failuresAndNotLoggedInMessagesAreNotAuthenticated() {
+		for (String text : List.of(
+			"Login failed! Invalid password.",
+			"Registration failed! Password too short.",
+			"You are not logged in!",
+			"Not registered!",
+			"Please register first!",
+			"Registering...",
+			"This nickname has not yet been registered."
+		)) {
+			Optional<LoginPrompt> prompt = detector.detect(text);
+			assertFalse(prompt.isPresent() && prompt.get().kind() == LoginKind.AUTHENTICATED,
+				() -> "must not count as authenticated: " + text);
+		}
+	}
+
+	@Test
 	void nloginPrompt() {
 		assertEquals(LoginKind.LOGIN, detect("Please, login with /login <password>").kind());
 	}

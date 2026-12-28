@@ -80,6 +80,7 @@ public final class AutoLoginRuntime {
 	public void onJoin(String address) {
 		serverKey = ServerKey.normalize(address);
 		offered = List.of();
+		registerCapture.clear();
 		flow.onDisconnected();
 		debug("joined " + ServerKey.display(serverKey));
 	}
@@ -87,6 +88,7 @@ public final class AutoLoginRuntime {
 	public void onDisconnect() {
 		flow.onDisconnected();
 		offered = List.of();
+		registerCapture.clear();
 		serverKey = "";
 	}
 
@@ -125,6 +127,9 @@ public final class AutoLoginRuntime {
 				}
 			}
 
+			// A success message ends any registration attempt, even one that was not
+			// awaiting a REGISTER prompt. Do not leave a stale password behind.
+			registerCapture.clear();
 			return;
 		}
 
