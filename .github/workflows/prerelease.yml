@@ -155,9 +155,10 @@ jobs:
              `AutoLogin: sent main to ...`. It must **not** appear in the chat input box
              (press `T` and `Up` - nothing should come back).
           4. Click `[+] add login` and save one; it should survive a restart and be offered next time.
-          5. Watch for the "that password did not work" line when the server rejects it.
-          6. Try `F9`, `/autologin`, `/autologin list`, `/autologin config`, and the Cloth settings screen.
-          7. Report the version, the plugin (if known), and what the server printed.
+          5. Press `F9` (or run `/autologin`) to open Saved Logins: search by label/server, scroll when there are more rows than fit, and add/edit/delete logins. Passwords are stored in the encrypted vault and never shown in the list.
+          6. Watch for the "that password did not work" line when the server rejects it.
+          7. Try `F9`, `/autologin`, `/autologin list`, `/autologin config`, and the Cloth settings screen.
+          8. Report the version, the plugin (if known), and what the server printed.
 
           ## Known limits
 
