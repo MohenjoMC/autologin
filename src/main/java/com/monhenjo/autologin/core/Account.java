@@ -1,5 +1,6 @@
 package com.monhenjo.autologin.core;
 
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -12,6 +13,16 @@ import java.util.UUID;
  * (see {@link LoginVerbs}).
  */
 public final class Account {
+	/**
+	 * Ordering for pickers and the saved-logins manager: most recently used first; entries that
+	 * have never been used (or tie on use time) fall back to newest-created first.
+	 */
+	public static final Comparator<Account> RECENT_FIRST = Comparator
+		.comparingLong(Account::lastUsedAt)
+		.reversed()
+		.thenComparing(Comparator.comparingLong(Account::createdAt).reversed())
+		.thenComparing(Account::label, String.CASE_INSENSITIVE_ORDER);
+
 	private final String id;
 	private final String label;
 	private final String password;

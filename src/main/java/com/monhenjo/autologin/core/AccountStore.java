@@ -11,7 +11,10 @@ import java.util.Optional;
  * the implementation, so a caller cannot forget to save (or accidentally save a half-edited list).
  */
 public interface AccountStore {
-	/** Every saved account, most recently used first. */
+	/**
+	 * Every saved account, most recently used first. Accounts that have never been used, and ties
+	 * on last-use time, are ordered newest-created first.
+	 */
 	List<Account> all();
 
 	/** Accounts offered for a server: exact address matches and wildcard entries. */

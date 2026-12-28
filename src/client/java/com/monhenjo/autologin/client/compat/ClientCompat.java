@@ -5,6 +5,7 @@ import com.monhenjo.autologin.core.ServerKey;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
@@ -12,6 +13,7 @@ import net.minecraft.network.chat.Component;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.function.Consumer;
 
 /**
  * The Minecraft-facing surface that actually differs between versions.
@@ -23,11 +25,61 @@ import java.lang.reflect.Method;
  * crashing the game - the picker screen still works.
  */
 public final class ClientCompat {
+	/** 26.3+ moved mouse input to SDL, where the left button is 1 instead of 0. */
+	public static final int PRIMARY_MOUSE_BUTTON = hasSdlInput() ? 1 : 0;
+
 	private static boolean chatResolved;
 	private static Object chatComponent;
 	private static Method addClientSystemMessage;
 
+	/**
+	 * The small drawing surface shared screens need. Each Minecraft line implements it against
+	 * its own graphics type (GuiGraphics on 1.21.11, GuiGraphicsExtractor on 26.x), so screen code
+	 * can paint panels and text without importing either.
+	 */
+	public interface Painter {
+		void fill(int minX, int minY, int maxX, int maxY, int color);
+
+		void text(Font font, Component text, int x, int y, int color);
+
+		void text(Font font, String text, int x, int y, int color);
+
+		void enableScissor(int minX, int minY, int maxX, int maxY);
+
+		void disableScissor();
+	}
+
 	private ClientCompat() {
+	}
+
+	/** Wraps shared painting code in a renderable for the current Minecraft version. */
+	public static Renderable renderable(Consumer<Painter> draw) {
+		return (graphics, mouseX, mouseY, partialTick) -> draw.accept(new Painter() {
+			@Override
+			public void fill(int minX, int minY, int maxX, int maxY, int color) {
+				graphics.fill(minX, minY, maxX, maxY, color);
+			}
+
+			@Override
+			public void text(Font font, Component text, int x, int y, int color) {
+				graphics.text(font, text, x, y, color, true);
+			}
+
+			@Override
+			public void text(Font font, String text, int x, int y, int color) {
+				graphics.text(font, text, x, y, color, true);
+			}
+
+			@Override
+			public void enableScissor(int minX, int minY, int maxX, int maxY) {
+				graphics.enableScissor(minX, minY, maxX, maxY);
+			}
+
+			@Override
+			public void disableScissor() {
+				graphics.disableScissor();
+			}
+		});
 	}
 
 	public static Minecraft minecraft() {
@@ -65,6 +117,23 @@ public final class ClientCompat {
 		client.execute(() -> client.setScreenAndShow(screen));
 	}
 
+	public static Screen currentScreen() {
+		Minecraft client = Minecraft.getInstance();
+		// 26.2+: Gui.screen()
+		try {
+			return (Screen) Gui.class.getMethod("screen").invoke(client.gui);
+		} catch (ReflectiveOperationException ignored) {
+			// Fall through to the 26.1 shape.
+		}
+
+		// 26.1: Minecraft.screen
+		try {
+			return (Screen) Minecraft.class.getField("screen").get(client);
+		} catch (ReflectiveOperationException e) {
+			return null;
+		}
+	}
+
 	public static ClientPacketListener connection() {
 		return Minecraft.getInstance().getConnection();
 	}
@@ -77,6 +146,15 @@ public final class ClientCompat {
 
 	public static String playerName() {
 		return Minecraft.getInstance().getUser() == null ? "" : Minecraft.getInstance().getUser().getName();
+	}
+
+	private static boolean hasSdlInput() {
+		try {
+			Class.forName("com.mojang.blaze3d.platform.SDLEventHandler");
+			return true;
+		} catch (ClassNotFoundException e) {
+			return false;
+		}
 	}
 
 	private static Object chatComponent() {

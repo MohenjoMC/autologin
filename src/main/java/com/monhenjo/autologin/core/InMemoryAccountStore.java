@@ -1,7 +1,6 @@
 package com.monhenjo.autologin.core;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,7 +23,7 @@ public final class InMemoryAccountStore implements AccountStore {
 	@Override
 	public List<Account> all() {
 		List<Account> copy = new ArrayList<>(accounts);
-		copy.sort(Comparator.comparingLong(Account::lastUsedAt).reversed());
+		copy.sort(Account.RECENT_FIRST);
 		return copy;
 	}
 
