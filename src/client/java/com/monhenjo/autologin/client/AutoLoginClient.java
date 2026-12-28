@@ -74,14 +74,13 @@ public class AutoLoginClient implements ClientModInitializer {
 			return;
 		}
 
-		Minecraft client = Minecraft.getInstance();
-		if (client.isSameThread()) {
-			current.onServerText(text);
-		} else {
-			// handleSystemChat is hit once on the netty thread and again on the client thread.
-			// Chat output and config access belong to the client thread; the flow dedupes the
-			// resulting duplicate.
-			client.execute(() -> current.onServerText(text));
+		// Every packet handler that feeds us calls ensureRunningOnSameThread first, so the
+		// packet is re-dispatched on the client thread. Handling the netty-thread pass too
+		// would run detection twice for one message.
+		if (!Minecraft.getInstance().isSameThread()) {
+			return;
 		}
+
+		current.onServerText(text);
 	}
 }
