@@ -8,12 +8,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Everything, in one Cloth Config screen with three tabs: behaviour, saved logins, detection rules.
+ * The settings Cloth Config draws: behaviour and detection rules.
  *
- * <p>Each login is an object, not a packed string, so Cloth draws it as a small form with a field
- * per value. A {@code label|server|password} row was the storage format showing through, and it
- * read like a bug. The cost of keeping the passwords here is that the config file holds them in
- * plain text; it is written owner-only and the tab's tooltip says so.
+ * <p>Saved logins are not here. Passwords live in the encrypted vault under
+ * {@code config/autologin/} and are managed by the Saved logins screen, so this JSON file never
+ * contains a password. The legacy fields remain only to migrate configs written before that move.
  */
 @Config(name = "autologin")
 public class AutoLoginConfig implements ConfigData {
@@ -41,8 +40,7 @@ public class AutoLoginConfig implements ConfigData {
 	@ConfigEntry.Gui.Tooltip
 	public boolean debug = false;
 
-	@ConfigEntry.Category("logins")
-	@ConfigEntry.Gui.Tooltip
+	@ConfigEntry.Gui.Excluded
 	public List<LoginEntry> logins = new ArrayList<>();
 
 	@ConfigEntry.Category("rules")
@@ -53,7 +51,6 @@ public class AutoLoginConfig implements ConfigData {
 	 * Rows from builds that packed a login into {@code label|server|password}. Kept so old config
 	 * files still load; emptied by {@link #validatePostLoad()} once migrated into {@link #logins}.
 	 */
-	@ConfigEntry.Category("logins")
 	@ConfigEntry.Gui.Excluded
 	public List<String> accounts = new ArrayList<>();
 
@@ -100,7 +97,7 @@ public class AutoLoginConfig implements ConfigData {
 		accounts.clear();
 	}
 
-	/** One saved login as Cloth draws it: three labelled fields. */
+	/** One legacy saved login row, read once by {@code LegacyImport} and then cleared. */
 	public static class LoginEntry {
 		public String label = "";
 		public String server = "";

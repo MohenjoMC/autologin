@@ -6,6 +6,7 @@ import com.monhenjo.autologin.client.chat.PromptRenderer;
 import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
 import com.monhenjo.autologin.client.config.Configs;
+import com.monhenjo.autologin.client.gui.SavedLoginsScreen;
 import com.monhenjo.autologin.core.Account;
 import com.monhenjo.autologin.core.AccountStore;
 import com.monhenjo.autologin.core.AutoLoginChoice;
@@ -325,9 +326,15 @@ public final class AutoLoginRuntime {
 
 		try {
 			store.add(label, password, key);
-			chat(ChatTheme.state(Component.translatable("autologin.chat.saved", label),
-				net.minecraft.ChatFormatting.GREEN));
-			debug("saved the registration password as " + label + " for " + ServerKey.display(key));
+			if (store.problem().isPresent()) {
+				chat(ChatTheme.state(Component.translatable("autologin.chat.unsaved", label),
+					net.minecraft.ChatFormatting.RED));
+				debug("saved " + label + " for this session only: " + store.problem().get());
+			} else {
+				chat(ChatTheme.state(Component.translatable("autologin.chat.saved", label),
+					net.minecraft.ChatFormatting.GREEN));
+				debug("saved the registration password as " + label + " for " + ServerKey.display(key));
+			}
 		} catch (IllegalArgumentException e) {
 			AutoLogin.LOGGER.warn("autologin: could not save the registration password: {}", e.getMessage());
 		}
@@ -335,12 +342,37 @@ public final class AutoLoginRuntime {
 
 	public Account addAccount(String label, String password, String server) {
 		Account account = store.add(label, password, server);
+		refreshOffered();
+		return account;
+	}
 
-		if (flow.awaitingCredentials()) {
-			offered = store.forServer(serverKey);
+	public void updateAccount(Account account) {
+		store.update(account);
+		refreshOffered();
+	}
+
+	public boolean removeAccount(String id) {
+		boolean removed = store.remove(id);
+		if (removed) {
+			refreshOffered();
 		}
 
-		return account;
+		return removed;
+	}
+
+	private void refreshOffered() {
+		if (!flow.awaitingCredentials()) {
+			return;
+		}
+
+		List<Account> options = new ArrayList<>();
+		for (Account account : store.forServer(serverKey)) {
+			if (account.usable()) {
+				options.add(account);
+			}
+		}
+
+		offered = options;
 	}
 
 	public void dismiss() {
@@ -348,7 +380,13 @@ public final class AutoLoginRuntime {
 		flow.onDismissed();
 	}
 
-	public void openConfig() {
+	/** F9, /autologin and Mod Menu open the saved logins manager. */
+	public void openLogins() {
+		ClientCompat.openScreen(new SavedLoginsScreen(null, this));
+	}
+
+	/** The Cloth settings screen: behaviour and detection rules. */
+	public void openSettings() {
 		ClientCompat.openScreen(Configs.screen(null));
 	}
 
@@ -361,13 +399,16 @@ public final class AutoLoginRuntime {
 	private void list(List<Account> accounts) {
 		if (accounts.isEmpty()) {
 			chat(ChatTheme.note(Component.translatable("autologin.chat.list.empty")));
-			return;
+		} else {
+			for (Account account : accounts) {
+				chat(ChatTheme.note(Component.translatable("autologin.chat.list.entry",
+					account.displayName(), ServerKey.display(account.serverKey()))));
+			}
 		}
 
-		for (Account account : accounts) {
-			chat(ChatTheme.note(Component.translatable("autologin.chat.list.entry",
-				account.displayName(), ServerKey.display(account.serverKey()))));
-		}
+		store.problem().ifPresent(problem -> chat(ChatTheme.state(
+			Component.translatable("autologin.chat.list.problem", problem),
+			net.minecraft.ChatFormatting.RED)));
 	}
 
 	private void chat(Component component) {

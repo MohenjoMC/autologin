@@ -117,4 +117,89 @@ class VaultAccountStoreTest {
 			() -> store.add("bad", "two words", "mc.example.com"));
 		assertTrue(store.all().isEmpty());
 	}
+
+	@Test
+	void editingLabelServerAndPasswordKeepsIdentityAndReloads() {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		Account original = store.add("main", "hunter2", "mc.example.com");
+
+		store.update(original.withDetails("alt", "newpass", "other.example.com:25566"));
+
+		VaultAccountStore reopened = VaultAccountStore.open(dir);
+		Account edited = reopened.find(original.id()).orElseThrow();
+		assertEquals("alt", edited.label());
+		assertEquals("newpass", edited.password());
+		assertEquals("other.example.com:25566", edited.serverKey());
+		assertEquals(original.createdAt(), edited.createdAt());
+		assertTrue(reopened.problem().isEmpty());
+	}
+
+	@Test
+	void deletingByIdPersistsAndLeavesOtherAccountsAlone() {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		Account first = store.add("first", "one", "mc.example.com");
+		Account second = store.add("second", "two", "mc.example.com");
+
+		assertTrue(store.remove(first.id()));
+		assertFalse(store.remove(first.id()));
+
+		VaultAccountStore reopened = VaultAccountStore.open(dir);
+		assertEquals(1, reopened.all().size());
+		assertEquals(second.id(), reopened.all().get(0).id());
+	}
+
+	@Test
+	void duplicateLabelsAreRejectedCaseInsensitively() {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		Account first = store.add("Main", "hunter2", "mc.example.com");
+
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+			() -> store.add("main", "other", "mc.example.com"));
+		assertEquals(1, store.all().size());
+
+		Account other = store.add("alt", "other", "mc.example.com");
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+			() -> store.update(other.withDetails("MAIN", "other", "mc.example.com")));
+		assertEquals("alt", store.find(other.id()).orElseThrow().label());
+		assertEquals(first.id(), store.findByLabel("main").orElseThrow().id());
+	}
+
+	@Test
+	void invalidLabelOrPasswordLeavesTheVaultUnchanged() throws Exception {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		Account account = store.add("main", "hunter2", "mc.example.com");
+		String before = Files.readString(dir.resolve("accounts.vault"), StandardCharsets.UTF_8);
+
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+			() -> store.add("   ", "hunter2", "mc.example.com"));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+			() -> store.update(account.withDetails("main", "two words", "mc.example.com")));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+			() -> store.update(account.withDetails("line\nbreak", "hunter2", "mc.example.com")));
+
+		assertEquals(before, Files.readString(dir.resolve("accounts.vault"), StandardCharsets.UTF_8));
+		assertEquals("hunter2", store.find(account.id()).orElseThrow().password());
+	}
+
+	@Test
+	void usageStatsPersistAcrossReload() {
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		Account account = store.add("main", "hunter2", "mc.example.com");
+		store.markUsed(account.id(), 123_456L);
+
+		Account reloaded = VaultAccountStore.open(dir).find(account.id()).orElseThrow();
+		assertEquals(123_456L, reloaded.lastUsedAt());
+		assertEquals(1, reloaded.uses());
+	}
+
+	@Test
+	void newerFormatIsReportedAndNeverOverwritten() throws Exception {
+		Path file = dir.resolve("accounts.vault");
+		Files.writeString(file, "{\"format\":99,\"payload\":\"AAAA\"}", StandardCharsets.UTF_8);
+
+		VaultAccountStore store = VaultAccountStore.open(dir);
+		assertTrue(store.problem().isPresent());
+		store.add("main", "hunter2", "mc.example.com");
+		assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("99"));
+	}
 }

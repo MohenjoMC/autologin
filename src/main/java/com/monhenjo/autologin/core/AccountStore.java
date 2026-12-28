@@ -19,6 +19,18 @@ public interface AccountStore {
 
 	Optional<Account> find(String id);
 
+	/** First account whose label matches, ignoring case. Labels are unique in every store. */
+	default Optional<Account> findByLabel(String label) {
+		if (label == null || label.isBlank()) {
+			return Optional.empty();
+		}
+
+		String wanted = label.trim();
+		return all().stream()
+			.filter(account -> account.label().equalsIgnoreCase(wanted))
+			.findFirst();
+	}
+
 	/**
 	 * @throws IllegalArgumentException if the password cannot be sent as a chat command
 	 */

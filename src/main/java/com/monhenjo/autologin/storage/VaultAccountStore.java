@@ -115,9 +115,16 @@ public final class VaultAccountStore implements AccountStore {
 				continue;
 			}
 
+			String label;
+			try {
+				label = Account.normalizeLabel(stringOr(object, "label", ""));
+			} catch (IllegalArgumentException e) {
+				continue;
+			}
+
 			accounts.add(new Account(
 				stringOr(object, "id", null),
-				stringOr(object, "label", ""),
+				label,
 				password,
 				ServerKey.normalize(stringOr(object, "server", ServerKey.ANY)),
 				numberOr(object, "createdAt", 0L),
@@ -156,7 +163,12 @@ public final class VaultAccountStore implements AccountStore {
 			throw new IllegalArgumentException("passwords cannot contain spaces or line breaks");
 		}
 
-		Account account = Account.create(label, password, serverKey);
+		String clean = Account.normalizeLabel(label);
+		if (findByLabel(clean).isPresent()) {
+			throw new IllegalArgumentException("a login with that label already exists");
+		}
+
+		Account account = Account.create(clean, password, serverKey);
 		accounts.add(account);
 		save();
 		return account;
@@ -164,15 +176,31 @@ public final class VaultAccountStore implements AccountStore {
 
 	@Override
 	public synchronized void update(Account account) {
+		if (account == null) {
+			throw new IllegalArgumentException("no account to update");
+		}
+
+		String clean = Account.normalizeLabel(account.label());
+		if (!LoginVerbs.isValidPassword(account.password())) {
+			throw new IllegalArgumentException("passwords cannot contain spaces or line breaks");
+		}
+
+		Account updated = account.withDetails(clean, account.password(), account.serverKey());
+		Optional<Account> collision = findByLabel(clean)
+			.filter(existing -> !existing.id().equals(updated.id()));
+		if (collision.isPresent()) {
+			throw new IllegalArgumentException("a login with that label already exists");
+		}
+
 		for (int i = 0; i < accounts.size(); i++) {
-			if (accounts.get(i).id().equals(account.id())) {
-				accounts.set(i, account);
+			if (accounts.get(i).id().equals(updated.id())) {
+				accounts.set(i, updated);
 				save();
 				return;
 			}
 		}
 
-		accounts.add(account);
+		accounts.add(updated);
 		save();
 	}
 

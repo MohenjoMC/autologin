@@ -64,8 +64,35 @@ public final class Account {
 	}
 
 	public Account withLastUsed(long epochMillis, int newUses) {
-		Account copy = new Account(id, label, password, serverKey, createdAt, epochMillis, newUses);
-		return copy;
+		return new Account(id, label, password, serverKey, createdAt, epochMillis, newUses);
+	}
+
+	/** A copy with edited details; identity, creation time and usage counters stay put. */
+	public Account withDetails(String newLabel, String newPassword, String newServerKey) {
+		return new Account(id, newLabel, newPassword, newServerKey, createdAt, lastUsedAt, uses);
+	}
+
+	/**
+	 * A label safe to show and to type after {@code /login}: non-blank, bounded, and free of
+	 * control characters. Shared by every store so validation cannot drift between them.
+	 */
+	public static String normalizeLabel(String raw) {
+		String clean = raw == null ? "" : raw.trim();
+		if (clean.isEmpty()) {
+			throw new IllegalArgumentException("a login needs a label");
+		}
+
+		if (clean.length() > 64) {
+			throw new IllegalArgumentException("a label can be at most 64 characters");
+		}
+
+		for (int i = 0; i < clean.length(); i++) {
+			if (Character.isISOControl(clean.charAt(i))) {
+				throw new IllegalArgumentException("a label cannot contain control characters");
+			}
+		}
+
+		return clean;
 	}
 
 	public boolean usable() {

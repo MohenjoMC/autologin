@@ -2,8 +2,11 @@ package com.monhenjo.autologin.gametest;
 
 import com.monhenjo.autologin.client.AutoLoginClient;
 import com.monhenjo.autologin.client.AutoLoginRuntime;
+import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
 import com.monhenjo.autologin.client.config.Configs;
+import com.monhenjo.autologin.client.gui.LoginEditScreen;
+import com.monhenjo.autologin.core.Account;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -113,10 +116,35 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 				"the saved password must be the one that was registered");
 			context.takeScreenshot("autologin-saved");
 
-			// 5. the Cloth screen, with its tabs
-			context.runOnClient(client -> AutoLoginClient.runtime().openConfig());
+			// 4b. edit keeps identity and changes details; delete removes the row
+			Account savedAccount = context.computeOnClient(client ->
+				AutoLoginClient.runtime().store().all().get(0));
+			context.runOnClient(client -> AutoLoginClient.runtime().updateAccount(
+				savedAccount.withDetails("renamed", "newpass", "")));
+
+			Account edited = context.computeOnClient(client ->
+				AutoLoginClient.runtime().store().find(savedAccount.id()).orElseThrow());
+			check(edited.id().equals(savedAccount.id()), "editing must keep the account id");
+			check("renamed".equals(edited.label()), "editing must change the label");
+			check("newpass".equals(edited.password()), "editing must change the password");
+
+			// 5. saved logins manager and edit screen render with the new account
+			context.runOnClient(client -> AutoLoginClient.runtime().openLogins());
+			context.waitTicks(15);
+			context.takeScreenshot("autologin-logins");
+
+			context.runOnClient(client -> ClientCompat.openScreen(
+				new LoginEditScreen(null, AutoLoginClient.runtime(), edited)));
+			context.waitTicks(15);
+			context.takeScreenshot("autologin-edit");
+
+			context.runOnClient(client -> AutoLoginClient.runtime().openSettings());
 			context.waitTicks(15);
 			context.takeScreenshot("autologin-config");
+
+			context.runOnClient(client -> AutoLoginClient.runtime().removeAccount(savedAccount.id()));
+			int remaining = context.computeOnClient(client -> AutoLoginClient.runtime().store().all().size());
+			check(remaining == 0, "deleting the account should leave the store empty, got " + remaining);
 		}
 	}
 

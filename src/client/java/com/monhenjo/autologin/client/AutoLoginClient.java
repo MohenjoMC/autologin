@@ -6,10 +6,10 @@ import com.monhenjo.autologin.client.command.AutoLoginCommand;
 import com.monhenjo.autologin.client.command.LoginAliasCommands;
 import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
-import com.monhenjo.autologin.client.config.ConfigAccountStore;
 import com.monhenjo.autologin.client.config.Configs;
 import com.monhenjo.autologin.client.config.LegacyImport;
 import com.monhenjo.autologin.client.keys.AutoLoginKeys;
+import com.monhenjo.autologin.storage.VaultAccountStore;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -24,9 +24,9 @@ public class AutoLoginClient implements ClientModInitializer {
 		Configs.init();
 
 		AutoLoginConfig config = Configs.get();
-		ConfigAccountStore store = new ConfigAccountStore(config);
-		LegacyImport.importInto(config, store,
+		VaultAccountStore store = VaultAccountStore.open(
 			FabricLoader.getInstance().getConfigDir().resolve(AutoLogin.MOD_ID));
+		LegacyImport.importInto(config, store);
 
 		runtime = new AutoLoginRuntime(store);
 
