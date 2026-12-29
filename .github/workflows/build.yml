@@ -39,6 +39,16 @@ jobs:
             cloth: "26.3.159"
             modmenu: "21.0.0"
             mc_dep: "~26.3"
+          - mc: "26.4"
+            api: "0.169.4+26.4"
+            cloth: "26.4.162"
+            modmenu: "22.0.0-rc.1"
+            mc_dep: "~26.4"
+          - mc: "26.4.1"
+            api: "0.170.1+26.4.1"
+            cloth: "26.4.173"
+            modmenu: "22.0.0-rc.3"
+            mc_dep: "~26.4"
     steps:
       - name: Checkout
         uses: actions/checkout@v6

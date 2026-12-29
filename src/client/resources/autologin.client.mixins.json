@@ -3,6 +3,7 @@
 	"package": "com.monhenjo.autologin.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ClientCommonPacketListenerMixin",
 		"ClientPacketListenerMixin"
 	],
 	"injectors": {

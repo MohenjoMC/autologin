@@ -64,6 +64,18 @@ jobs:
             cloth: "26.3.159"
             modmenu: "21.0.0"
             mc_dep: "~26.3"
+          - ref: "main"
+            mc: "26.4"
+            api: "0.169.4+26.4"
+            cloth: "26.4.162"
+            modmenu: "22.0.0-rc.1"
+            mc_dep: "~26.4"
+          - ref: "main"
+            mc: "26.4.1"
+            api: "0.170.1+26.4.1"
+            cloth: "26.4.173"
+            modmenu: "22.0.0-rc.3"
+            mc_dep: "~26.4"
           - ref: "1.21.11"
             mc: "1.21.11"
             api: "0.141.6+1.21.11"
@@ -140,7 +152,9 @@ jobs:
 
           | Jar | Minecraft | Notes |
           |---|---|---|
-          | `autologin-*-26.3.jar` | 26.3 | newest line |
+          | `autologin-*-26.4.1.jar` | 26.4.1 | newest line |
+          | `autologin-*-26.4.jar` | 26.4 | |
+          | `autologin-*-26.3.jar` | 26.3 | |
           | `autologin-*-26.2.jar` | 26.2 | |
           | `autologin-*-26.1*.jar` | 26.1, 26.1.1, 26.1.2 | chat picker uses the 26.1 chat-HUD path |
           | `autologin-*-1.21.11.jar` | 1.21.11 | legacy line |
@@ -162,7 +176,7 @@ jobs:
 
           ## Known limits
 
-          - 26.1.x and 26.2 are compile-checked; only 26.3 and 1.21.11 were run through the client gametest.
+          - 26.1.x - 26.3 are compile-checked; 26.4, 26.4.1 and 1.21.11 were run through the client gametest.
           - Prompts are recognised by text patterns. If yours is missed, add a regex under
             **Custom rules** and say which server printed it so it can ship as a default.
           - Saved logins are encrypted to the machine they were saved on. Copying the config folder to

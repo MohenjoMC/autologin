@@ -1,6 +1,7 @@
 package com.monhenjo.autologin.client.mixin;
 
 import com.monhenjo.autologin.client.AutoLoginClient;
+import com.monhenjo.autologin.client.compat.ClientCompat;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
@@ -65,9 +66,11 @@ public class ClientPacketListenerMixin {
 		AutoLoginClient.onOutgoingCommand(command);
 	}
 
-	@Inject(method = "handleCommands", at = @At("TAIL"))
+	// 26.1 - 26.3 declare handleCommands here; 26.4 moved it to ClientCommonPacketListenerImpl,
+	// where ClientCommonPacketListenerMixin takes over. require = 0 keeps the dormant hook quiet.
+	@Inject(method = "handleCommands", at = @At("TAIL"), require = 0)
 	private void autologin$onCommands(ClientboundCommandsPacket packet, CallbackInfo ci) {
-		AutoLoginClient.onCommands(((ClientPacketListener) (Object) this).getCommands());
+		AutoLoginClient.onCommands(ClientCompat.commands(this));
 	}
 
 	@Inject(method = "setSubtitleText", at = @At("HEAD"))

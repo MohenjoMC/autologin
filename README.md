@@ -123,7 +123,7 @@ each branch as a matrix job on [Blacksmith](https://www.blacksmith.sh) runners.
 
 | Branch    | Minecraft line     | Java | Cloth Config | Build                |
 |-----------|--------------------|------|--------------|----------------------|
-| `main`    | 26.x and above     | 25   | 26.x line    | Matrix: 26.1 - 26.3  |
+| `main`    | 26.x and above     | 25   | 26.x line    | Matrix: 26.1 - 26.4.1 |
 | `1.21.11` | 1.21.11 (legacy)   | 21   | 21.11.x      | Single version       |
 
 ## Building
@@ -131,9 +131,9 @@ each branch as a matrix job on [Blacksmith](https://www.blacksmith.sh) runners.
 The whole matrix builds from a single source tree through `-P` overrides:
 
 ```sh
-./gradlew build -Pminecraft_version=26.3 -Pfabric_api_version=0.165.0+26.3 \
-  -Pcloth_config_version=26.3.159 -Pmodmenu_version=21.0.0 \
-  -Pminecraft_dependency="~26.3"
+./gradlew build -Pminecraft_version=26.4.1 -Pfabric_api_version=0.170.1+26.4.1 \
+  -Pcloth_config_version=26.4.173 -Pmodmenu_version=22.0.0-rc.3 \
+  -Pminecraft_dependency="~26.4"
 ```
 
 Gradle itself needs Java 25 on both branches (Loom 1.19); the mod compiles to
