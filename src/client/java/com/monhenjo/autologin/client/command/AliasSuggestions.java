@@ -55,7 +55,7 @@ public final class AliasSuggestions {
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	private static void replaceArguments(LiteralCommandNode<?> literal, Supplier<List<String>> labels) {
-		List<CommandNode> children = new ArrayList<>((List) literal.getChildren());
+		List<CommandNode> children = new ArrayList<>(literal.getChildren());
 
 		for (CommandNode child : children) {
 			if (!(child instanceof ArgumentCommandNode argument)) {

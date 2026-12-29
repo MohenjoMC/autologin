@@ -366,7 +366,7 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 		return context.computeOnClient(client -> {
 			String label = Component.translatable(key).getString();
 			for (GuiEventListener child : screen.children()) {
-				if (child instanceof Button button && button.visible && button.active
+				if (child instanceof Button button && ClientCompat.isVisible(button) && button.isActive()
 					&& button.getMessage().getString().equals(label)) {
 					return button;
 				}
@@ -382,7 +382,7 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			String label = Component.translatable("autologin.button.edit").getString();
 			int count = 0;
 			for (GuiEventListener child : screen.children()) {
-				if (child instanceof Button button && button.visible && button.active
+				if (child instanceof Button button && ClientCompat.isVisible(button) && button.isActive()
 					&& button.getMessage().getString().equals(label)) {
 					count++;
 				}
@@ -424,7 +424,7 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 			String label = Component.translatable("autologin.button.edit").getString();
 			List<Button> buttons = new ArrayList<>();
 			for (GuiEventListener child : screen.children()) {
-				if (child instanceof Button button && button.visible && button.active
+				if (child instanceof Button button && ClientCompat.isVisible(button) && button.isActive()
 					&& button.getMessage().getString().equals(label)) {
 					buttons.add(button);
 				}
