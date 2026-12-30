@@ -6,6 +6,7 @@ import com.monhenjo.autologin.client.chat.PromptRenderer;
 import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
 import com.monhenjo.autologin.client.config.Configs;
+import com.monhenjo.autologin.client.config.SaveMode;
 import com.monhenjo.autologin.client.gui.SavedLoginsScreen;
 import com.monhenjo.autologin.core.Account;
 import com.monhenjo.autologin.core.AccountStore;
@@ -15,10 +16,11 @@ import com.monhenjo.autologin.core.LoginFlow;
 import com.monhenjo.autologin.core.LoginKind;
 import com.monhenjo.autologin.core.LoginPrompt;
 import com.monhenjo.autologin.core.LoginVerbs;
+import com.monhenjo.autologin.core.PasswordCapture;
 import com.monhenjo.autologin.core.PromptRules;
-import com.monhenjo.autologin.core.RegisterCapture;
 import com.monhenjo.autologin.core.RuleBasedDetector;
 import com.monhenjo.autologin.core.ServerKey;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
@@ -37,7 +39,8 @@ import java.util.Optional;
 public final class AutoLoginRuntime {
 	private final AccountStore store;
 	private final LoginFlow flow = new LoginFlow();
-	private final RegisterCapture registerCapture = new RegisterCapture();
+	private final PasswordCapture passwordCapture = new PasswordCapture();
+	private static final long PENDING_SAVE_WINDOW_MILLIS = 120_000L;
 
 	private LoginDetector detector = new RuleBasedDetector();
 	private List<String> detectorRules = List.of();
@@ -46,6 +49,7 @@ public final class AutoLoginRuntime {
 	private List<Account> offered = List.of();
 	private String lastSent = "";
 	private String lastError = "";
+	private PendingSave pendingSave;
 
 	public AutoLoginRuntime(AccountStore store) {
 		this.store = store;
@@ -80,7 +84,8 @@ public final class AutoLoginRuntime {
 	public void onJoin(String address) {
 		serverKey = ServerKey.normalize(address);
 		offered = List.of();
-		registerCapture.clear();
+		passwordCapture.clear();
+		pendingSave = null;
 		flow.onDisconnected();
 		debug("joined " + ServerKey.display(serverKey));
 	}
@@ -88,7 +93,8 @@ public final class AutoLoginRuntime {
 	public void onDisconnect() {
 		flow.onDisconnected();
 		offered = List.of();
-		registerCapture.clear();
+		passwordCapture.clear();
+		pendingSave = null;
 		serverKey = "";
 	}
 
@@ -115,21 +121,19 @@ public final class AutoLoginRuntime {
 			offered = List.of();
 
 			if (flow.awaitingCredentials()) {
-				boolean wasRegistering = flow.activePrompt()
-					.map(active -> active.kind() == LoginKind.REGISTER)
-					.orElse(false);
-
 				debug("authenticated (" + prompt.ruleId() + ")");
 				flow.onAuthenticated();
-
-				if (wasRegistering) {
-					saveCapturedRegistration();
-				}
 			}
 
-			// A success message ends any registration attempt, even one that was not
-			// awaiting a REGISTER prompt. Do not leave a stale password behind.
-			registerCapture.clear();
+			Optional<PasswordCapture.Captured> captured =
+				passwordCapture.consumeIfRecent(System.currentTimeMillis());
+			if (captured.isPresent()) {
+				handleCapturedPassword(captured.get(), config);
+			}
+
+			// A success message ends any capture attempt, even one that was not awaiting a
+			// detected prompt. Do not leave a stale password behind.
+			passwordCapture.clear();
 			return;
 		}
 
@@ -247,8 +251,6 @@ public final class AutoLoginRuntime {
 
 		// Straight to the packet, not through sendCommand: /login and /register are also our own
 		// client commands, so sendCommand would be intercepted, forwarded and logged twice.
-		onOutgoingCommand(payload);
-
 		try {
 			connection.send(new ServerboundChatCommandPacket(payload));
 		} catch (RuntimeException e) {
@@ -298,52 +300,115 @@ public final class AutoLoginRuntime {
 	}
 
 	/**
-	 * Every command the client sends. A registration typed by hand is remembered here so the
-	 * password can be saved once the server confirms it.
+	 * Every command the client sends. A login or registration typed by hand is remembered here so
+	 * the password can be saved once the server confirms it.
 	 */
 	public void onOutgoingCommand(String commandLine) {
-		if (registerCapture.onCommand(serverKey, commandLine, System.currentTimeMillis())) {
-			debug("saw a registration command, will save the password if the server confirms");
+		if (passwordCapture.onCommand(serverKey, commandLine, System.currentTimeMillis())) {
+			debug("saw an authentication command, will save the password if the server confirms");
 		}
 	}
 
 	/**
-	 * The server said the registration worked: keep the password that produced it, so the next
-	 * visit logs in without the player typing anything.
+	 * The server confirmed a login or registration: either save the password that produced it, ask
+	 * first, or leave it alone depending on the user's save mode.
 	 */
-	private void saveCapturedRegistration() {
-		Optional<RegisterCapture.Captured> captured =
-			registerCapture.consumeIfRecent(System.currentTimeMillis());
+	private void handleCapturedPassword(PasswordCapture.Captured captured, AutoLoginConfig config) {
+		SaveMode mode = config.saveMode == null ? SaveMode.AUTO : config.saveMode;
 
-		if (captured.isEmpty()) {
+		if (mode == SaveMode.OFF) {
+			debug("not saving the password: password saving is off");
 			return;
 		}
 
-		String password = captured.get().password();
-		String key = captured.get().serverKey().isEmpty() ? serverKey : captured.get().serverKey();
+		String key = captured.serverKey().isEmpty() ? serverKey : captured.serverKey();
+		if (alreadySaved(key, captured.password())) {
+			return;
+		}
 
+		if (mode == SaveMode.ASK) {
+			pendingSave = new PendingSave(captured, System.currentTimeMillis() + PENDING_SAVE_WINDOW_MILLIS);
+			Component line = ChatTheme.note(Component.translatable("autologin.chat.save.prompt",
+					ServerKey.display(key)))
+				.append(Component.literal("  "))
+				.append(ChatTheme.option("+", Component.translatable("autologin.chat.save.yes").getString(),
+					"/autologin save", ChatFormatting.GREEN,
+					Component.translatable("autologin.chat.save.yes.tip")))
+				.append(Component.literal("  "))
+				.append(ChatTheme.option("x", Component.translatable("autologin.chat.save.no").getString(),
+					"/autologin discard", ChatFormatting.GREEN,
+					Component.translatable("autologin.chat.save.no.tip")));
+			chat(line);
+			debug("asking whether to save the password for " + ServerKey.display(key));
+			return;
+		}
+
+		storeCapturedPassword(captured);
+	}
+
+	private boolean alreadySaved(String key, String password) {
 		for (Account existing : store.forServer(key)) {
 			if (existing.password().equals(password)) {
 				debug("that password is already saved as " + existing.displayName());
-				return;
+				return true;
 			}
 		}
 
-		String label = RegisterCapture.labelFor(ClientCompat.playerName(), store.all());
+		return false;
+	}
+
+	private boolean storeCapturedPassword(PasswordCapture.Captured captured) {
+		String password = captured.password();
+		String key = captured.serverKey().isEmpty() ? serverKey : captured.serverKey();
+
+		if (alreadySaved(key, password)) {
+			return false;
+		}
+
+		String label = PasswordCapture.labelFor(ClientCompat.playerName(), store.all());
 
 		try {
 			store.add(label, password, key);
 			if (store.problem().isPresent()) {
 				chat(ChatTheme.state(Component.translatable("autologin.chat.unsaved", label),
-					net.minecraft.ChatFormatting.RED));
+					ChatFormatting.RED));
 				debug("saved " + label + " for this session only: " + store.problem().get());
 			} else {
 				chat(ChatTheme.state(Component.translatable("autologin.chat.saved", label),
-					net.minecraft.ChatFormatting.GREEN));
-				debug("saved the registration password as " + label + " for " + ServerKey.display(key));
+					ChatFormatting.GREEN));
+				debug("saved the password as " + label + " for " + ServerKey.display(key));
 			}
+			return true;
 		} catch (IllegalArgumentException e) {
-			AutoLogin.LOGGER.warn("autologin: could not save the registration password: {}", e.getMessage());
+			AutoLogin.LOGGER.warn("autologin: could not save the password: {}", e.getMessage());
+			return false;
+		}
+	}
+
+	/** Called by the clickable Save button in the "ask before saving" chat prompt. */
+	public boolean confirmPendingSave() {
+		PendingSave pending = pendingSave;
+		pendingSave = null;
+
+		if (pending == null) {
+			debug("no pending password save to confirm");
+			return false;
+		}
+
+		if (System.currentTimeMillis() > pending.expiresAt()) {
+			chat(ChatTheme.state(Component.translatable("autologin.chat.save.expired"), ChatFormatting.RED));
+			debug("the pending password save expired");
+			return false;
+		}
+
+		return storeCapturedPassword(pending.captured());
+	}
+
+	/** Called by the clickable No button in the "ask before saving" chat prompt. */
+	public void discardPendingSave() {
+		if (pendingSave != null) {
+			pendingSave = null;
+			debug("discarded the pending password save");
 		}
 	}
 
@@ -444,5 +509,8 @@ public final class AutoLoginRuntime {
 		}
 
 		detector = parsed.rules().isEmpty() ? new RuleBasedDetector() : new RuleBasedDetector(parsed.rules());
+	}
+
+	private record PendingSave(PasswordCapture.Captured captured, long expiresAt) {
 	}
 }

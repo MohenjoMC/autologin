@@ -26,6 +26,10 @@ public class AutoLoginConfig implements ConfigData {
 
 	@ConfigEntry.Category("general")
 	@ConfigEntry.Gui.Tooltip
+	public SaveMode saveMode = SaveMode.AUTO;
+
+	@ConfigEntry.Category("general")
+	@ConfigEntry.Gui.Tooltip
 	public String preferredLogin = "";
 
 	@ConfigEntry.Category("general")
@@ -72,6 +76,10 @@ public class AutoLoginConfig implements ConfigData {
 
 		if (preferredLogin == null) {
 			preferredLogin = "";
+		}
+
+		if (saveMode == null) {
+			saveMode = SaveMode.AUTO;
 		}
 
 		migratePackedRows();

@@ -42,6 +42,11 @@ public final class AutoLoginCommand {
 					runtime.openSettings();
 					return 1;
 				}))
+			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("settings")
+				.executes(context -> {
+					runtime.openSettings();
+					return 1;
+				}))
 			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("edit")
 				.then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument(
 						"label", StringArgumentType.greedyString())
@@ -73,6 +78,16 @@ public final class AutoLoginCommand {
 					runtime.dismiss();
 					return 1;
 				}))
+			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("save")
+				.executes(context -> {
+					runtime.confirmPendingSave();
+					return 1;
+				}))
+			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("discard")
+				.executes(context -> {
+					runtime.discardPendingSave();
+					return 1;
+				}))
 			.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("on")
 				.executes(context -> {
 					setEnabled(true);
@@ -100,7 +115,7 @@ public final class AutoLoginCommand {
 			ClientCompat.chat(Component.translatable("autologin.chat.list.empty").withStyle(ChatFormatting.GRAY));
 		} else {
 			ClientCompat.chat(Component.translatable("autologin.chat.list.header", String.valueOf(accounts.size()))
-				.withStyle(ChatFormatting.GOLD));
+				.withStyle(ChatFormatting.GREEN));
 
 			for (Account account : accounts) {
 				ClientCompat.chat(Component.literal(" - " + account.displayName() + " @ "

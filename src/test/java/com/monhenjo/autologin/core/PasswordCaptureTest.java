@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class RegisterCaptureTest {
-	private final RegisterCapture capture = new RegisterCapture(30_000L);
+class PasswordCaptureTest {
+	private final PasswordCapture capture = new PasswordCapture(30_000L);
 
 	@Test
 	void remembersAMatchingRegistration() {
@@ -26,6 +26,25 @@ class RegisterCaptureTest {
 	}
 
 	@Test
+	void remembersLoginsToo() {
+		assertTrue(capture.onCommand("mc.example.com", "/login hunter2", 1_000L));
+		assertEquals("hunter2", capture.consumeIfRecent(2_000L).orElseThrow().password());
+		assertTrue(capture.onCommand("mc.example.com", "/l hunter2", 1_000L));
+		assertTrue(capture.onCommand("mc.example.com", "/auth hunter2", 1_000L));
+		assertTrue(capture.onCommand("mc.example.com", "authenticate hunter2", 1_000L));
+		assertTrue(capture.onCommand("mc.example.com", "/in hunter2", 1_000L));
+		assertEquals("hunter2", capture.consumeIfRecent(2_000L).orElseThrow().password());
+	}
+
+	@Test
+	void nonAuthenticationCommandsAreIgnored() {
+		assertFalse(capture.onCommand("mc.example.com", "/msg Bob hunter2", 1_000L));
+		assertFalse(capture.onCommand("mc.example.com", "/tell Bob hunter2", 1_000L));
+		assertFalse(capture.onCommand("mc.example.com", "/home hunter2", 1_000L));
+		assertTrue(capture.consumeIfRecent(2_000L).isEmpty());
+	}
+
+	@Test
 	void normalisesTheServerKeyOfTheCapture() {
 		assertTrue(capture.onCommand("MC.Example.com:25565", "/register hunter2 hunter2", 1_000L));
 		assertEquals("mc.example.com", capture.consumeIfRecent(2_000L).orElseThrow().serverKey());
@@ -34,12 +53,12 @@ class RegisterCaptureTest {
 	@Test
 	void differentServersKeepDifferentCaptures() {
 		capture.onCommand("play.example.net:25566", "/register alpha alpha", 1_000L);
-		RegisterCapture.Captured first = capture.consumeIfRecent(2_000L).orElseThrow();
+		PasswordCapture.Captured first = capture.consumeIfRecent(2_000L).orElseThrow();
 		assertEquals("play.example.net:25566", first.serverKey());
 		assertEquals("alpha", first.password());
 
-		capture.onCommand("play.example.net:25565", "/register beta beta", 3_000L);
-		RegisterCapture.Captured second = capture.consumeIfRecent(4_000L).orElseThrow();
+		capture.onCommand("play.example.net:25565", "/login beta", 3_000L);
+		PasswordCapture.Captured second = capture.consumeIfRecent(4_000L).orElseThrow();
 		assertEquals("play.example.net", second.serverKey());
 		assertEquals("beta", second.password());
 	}
@@ -51,20 +70,13 @@ class RegisterCaptureTest {
 	}
 
 	@Test
-	void loginsAreNotRegistrations() {
-		assertFalse(capture.onCommand("mc.example.com", "/login hunter2", 1_000L));
-		assertFalse(capture.onCommand("mc.example.com", "/l hunter2", 1_000L));
-		assertFalse(capture.onCommand("mc.example.com", "/msg Bob hunter2", 1_000L));
-		assertTrue(capture.consumeIfRecent(2_000L).isEmpty());
-	}
-
-	@Test
 	void aPasswordWithSpacesIsNotACommandPassword() {
-		assertFalse(RegisterCapture.passwordOf("/register two words two words").isPresent());
+		assertFalse(PasswordCapture.passwordOf("/register two words two words").isPresent());
+		assertFalse(PasswordCapture.passwordOf("/login two words").isPresent());
 	}
 
 	@Test
-	void aStaleRegistrationIsDropped() {
+	void aStaleCaptureIsDropped() {
 		capture.onCommand("mc.example.com", "/register hunter2 hunter2", 1_000L);
 		assertTrue(capture.consumeIfRecent(60_000L).isEmpty());
 		assertTrue(capture.pending().isEmpty(), "consuming clears it either way");
@@ -80,9 +92,9 @@ class RegisterCaptureTest {
 	@Test
 	void labelsComeFromThePlayerAndStayUnique() {
 		Account existing = Account.create("CoderSoft", "x", "mc.example.com");
-		assertEquals("CoderSoft2", RegisterCapture.labelFor("CoderSoft", List.of(existing)));
-		assertEquals("Someone", RegisterCapture.labelFor("Someone", List.of(existing)));
-		assertEquals("main", RegisterCapture.labelFor("", List.of()));
-		assertEquals("main", RegisterCapture.labelFor(null, null));
+		assertEquals("CoderSoft2", PasswordCapture.labelFor("CoderSoft", List.of(existing)));
+		assertEquals("Someone", PasswordCapture.labelFor("Someone", List.of(existing)));
+		assertEquals("main", PasswordCapture.labelFor("", List.of()));
+		assertEquals("main", PasswordCapture.labelFor(null, null));
 	}
 }

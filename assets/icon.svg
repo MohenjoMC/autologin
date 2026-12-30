@@ -11,7 +11,7 @@
         font-weight: 600;
         font-size: 290px;
         letter-spacing: -0.045em;
-        fill: #f4efe4;
+        fill: #000000;
       }
     </style>
     <mask id="bow" maskUnits="userSpaceOnUse" x="0" y="0" width="112" height="126">
@@ -19,9 +19,9 @@
       <circle cx="38" cy="38" r="16" fill="#000"/>
     </mask>
   </defs>
-  <rect width="1024" height="1024" fill="#111316"/>
+  <rect width="1024" height="1024" fill="#ffffff"/>
   <text class="word" x="204.594" y="471.813">Auto</text>
-  <g transform="translate(138.594 548) scale(1.611111)" fill="#c7a15d">
+  <g transform="translate(138.594 548) scale(1.611111)" fill="#4cc38a">
     <circle cx="38" cy="38" r="38" mask="url(#bow)"/>
     <path d="M24 56 H52 V102 H108 V126 H98 V114 H86 V126 H74 V114 H62 V126 H24 Z"/>
   </g>

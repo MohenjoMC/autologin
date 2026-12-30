@@ -5,6 +5,7 @@ import com.monhenjo.autologin.client.AutoLoginRuntime;
 import com.monhenjo.autologin.client.compat.ClientCompat;
 import com.monhenjo.autologin.client.config.AutoLoginConfig;
 import com.monhenjo.autologin.client.config.Configs;
+import com.monhenjo.autologin.client.config.SaveMode;
 import com.monhenjo.autologin.client.gui.LoginEditScreen;
 import com.monhenjo.autologin.client.gui.SavedLoginsScreen;
 import com.monhenjo.autologin.core.Account;
@@ -54,6 +55,7 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 				AutoLoginConfig config = Configs.get();
 				config.enabled = true;
 				config.autoLogin = true;
+				config.saveMode = SaveMode.AUTO;
 				config.chatList = true;
 				config.detectInSingleplayer = true;
 				config.preferredLogin = "";
@@ -230,6 +232,7 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 				AutoLoginConfig config = Configs.get();
 				config.enabled = true;
 				config.autoLogin = false;
+				config.saveMode = SaveMode.AUTO;
 				config.chatList = true;
 				config.detectInSingleplayer = true;
 				runtime.onJoin("MC.Example.com:25565");
@@ -325,6 +328,66 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 				"the auto-saved password should be sent on the next login prompt");
 			check("authmepass".equals(TestLoginCommand.lastPassword()),
 				"the server should receive the auto-saved AuthMe password, got " + TestLoginCommand.lastPassword());
+
+			// 7. a password typed into /login (already registered) is saved after auth confirms it
+			context.runOnClient(client -> {
+				AutoLoginRuntime runtime = AutoLoginClient.runtime();
+				runtime.store().all().forEach(account -> runtime.store().remove(account.id()));
+				AutoLoginConfig config = Configs.get();
+				config.enabled = true;
+				config.autoLogin = false;
+				config.chatList = true;
+				config.detectInSingleplayer = true;
+				config.saveMode = SaveMode.AUTO;
+			});
+			simulateLogin(context, "login.example.com",
+				"Please login with the command: /login <password>",
+				"/login secretlogin",
+				"Successful login!");
+			check(autoSaveCount(context) == 1, "a confirmed manual login should be saved");
+			check(savedOn(context, "login.example.com", "secretlogin"),
+				"the password typed into /login should be saved for that server");
+
+			simulateLogin(context, "login.example.com",
+				"Please login with the command: /login <password>",
+				"/login secretlogin",
+				"Successful login!");
+			check(autoSaveCount(context) == 1,
+				"logging in with an already saved password must not add a duplicate");
+
+			// Ask mode: nothing is saved until the chat Save button is clicked.
+			context.runOnClient(client -> {
+				AutoLoginClient.runtime().store().all()
+					.forEach(account -> AutoLoginClient.runtime().store().remove(account.id()));
+				Configs.get().saveMode = SaveMode.ASK;
+			});
+			simulateLogin(context, "ask.example.com",
+				"Please login with the command: /login <password>",
+				"/login askpass",
+				"Successful login!");
+			check(autoSaveCount(context) == 0, "Ask mode must wait for confirmation");
+			context.runOnClient(client -> AutoLoginClient.runtime().confirmPendingSave());
+			check(savedOn(context, "ask.example.com", "askpass"),
+				"confirming should save the captured login password");
+
+			// Discarding the prompt leaves the store unchanged.
+			simulateLogin(context, "discard.example.com",
+				"Please login with the command: /login <password>",
+				"/login discardpass",
+				"Successful login!");
+			context.runOnClient(client -> AutoLoginClient.runtime().discardPendingSave());
+			check(!savedOn(context, "discard.example.com", "discardpass"),
+				"discarding the prompt must not save the password");
+
+			// Off mode: confirmed logins are never saved.
+			context.runOnClient(client -> Configs.get().saveMode = SaveMode.OFF);
+			simulateLogin(context, "off.example.com",
+				"Please login with the command: /login <password>",
+				"/login offpass",
+				"Successful login!");
+			check(!savedOn(context, "off.example.com", "offpass"),
+				"Off mode must not save the password");
+			context.runOnClient(client -> Configs.get().saveMode = SaveMode.AUTO);
 		}
 	}
 
@@ -449,6 +512,17 @@ public class AutoLoginClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void simulateRegistration(ClientGameTestContext context, String server,
+			String prompt, String command, String success) {
+		context.runOnClient(client -> {
+			AutoLoginRuntime runtime = AutoLoginClient.runtime();
+			runtime.onJoin(server);
+			runtime.onServerText(prompt);
+			runtime.onOutgoingCommand(command);
+			runtime.onServerText(success);
+		});
+	}
+
+	private static void simulateLogin(ClientGameTestContext context, String server,
 			String prompt, String command, String success) {
 		context.runOnClient(client -> {
 			AutoLoginRuntime runtime = AutoLoginClient.runtime();
