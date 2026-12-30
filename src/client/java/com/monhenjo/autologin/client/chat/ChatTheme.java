@@ -9,7 +9,7 @@ import net.minecraft.network.chat.MutableComponent;
 /**
  * How the mod talks in chat.
  *
- * <p>Blue marks what belongs to the mod (its name, the key inside each bracket). Light grey is
+ * <p>Green marks what belongs to the mod (its name, the key inside each bracket). Light grey is
  * everything you read but cannot click. Brackets come back because they make the clickable tokens
  * obvious at a glance without spending colour on them.
  *
@@ -18,13 +18,13 @@ import net.minecraft.network.chat.MutableComponent;
  */
 public final class ChatTheme {
 	private static final String SEPARATOR = "  ";
-	private static final ChatFormatting ACCENT = ChatFormatting.BLUE;
+	private static final ChatFormatting ACCENT = ChatFormatting.GREEN;
 	private static final ChatFormatting TEXT = ChatFormatting.GRAY;
 
 	private ChatTheme() {
 	}
 
-	/** {@code [autologin]} - dim brackets, lowercase name in blue, then two spaces. */
+	/** {@code [autologin]} - dim brackets, lowercase name in green, then two spaces. */
 	public static MutableComponent prefix() {
 		return Component.literal("[").withStyle(ChatFormatting.DARK_GRAY)
 			.append(Component.literal("autologin").withStyle(ACCENT))
@@ -56,7 +56,7 @@ public final class ChatTheme {
 	}
 
 	/**
-	 * A clickable token: dim brackets, a blue key, a light grey label.
+	 * A clickable token: dim brackets, a green key, a light grey label.
 	 * {@code [1] main} reads as one unit and the label stays the calm part.
 	 */
 	public static MutableComponent option(String key, String label, String command,

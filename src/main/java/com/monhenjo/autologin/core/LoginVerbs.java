@@ -122,9 +122,14 @@ public final class LoginVerbs {
 		return line.toString();
 	}
 
-	/** Register-side verbs: the only ones whose password is worth remembering. */
+	/** Register-side verbs: the only ones whose password is worth remembering twice. */
 	public static boolean isRegisterVerb(String verb) {
 		return verb != null && registrationVerb(verb);
+	}
+
+	/** Login-side verbs from the allowlist, excluding the register aliases. */
+	public static boolean isLoginVerb(String verb) {
+		return isAllowed(verb) && !registrationVerb(verb);
 	}
 
 	private static boolean registrationVerb(String verb) {

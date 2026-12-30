@@ -40,7 +40,7 @@ public final class AccountImport {
 					continue;
 				}
 
-				label = RegisterCapture.labelFor(label, target.all());
+				label = PasswordCapture.labelFor(label, target.all());
 			}
 
 			try {
